@@ -22,7 +22,7 @@ if [ "${1:-}" = "--inside" ]; then
   backend="$2"
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q >/dev/null
-  apt-get install -y -q --no-install-recommends git ninja-build python3-pip ca-certificates build-essential curl xz-utils patchelf >/dev/null
+  apt-get install -y -q --no-install-recommends git ninja-build python3-pip ca-certificates build-essential curl xz-utils patchelf ccache >/dev/null
   pip3 install -q "cmake>=3.28" >/dev/null
   flags=()
   case "$backend" in
@@ -45,6 +45,13 @@ if [ "${1:-}" = "--inside" ]; then
     cpu) flags=('-DCMAKE_BUILD_RPATH=$ORIGIN') ;;
     *) echo "[ERROR] backend $backend: cuda, cuda12, vulkan or cpu"; exit 1 ;;
   esac
+  if command -v ccache >/dev/null 2>&1; then
+    export CCACHE_DIR=/cache/ccache CCACHE_MAXSIZE=20G
+    export CMAKE_C_COMPILER_LAUNCHER="${CMAKE_C_COMPILER_LAUNCHER-ccache}"
+    export CMAKE_CXX_COMPILER_LAUNCHER="${CMAKE_CXX_COMPILER_LAUNCHER-ccache}"
+    export CMAKE_CUDA_COMPILER_LAUNCHER="${CMAKE_CUDA_COMPILER_LAUNCHER-ccache}"
+    flags+=(-DGGML_CCACHE=OFF)
+  fi
   echo "[..] source $(git -c safe.directory=/src -C /src rev-parse --short HEAD), $backend"
   rm -rf /cache/src && mkdir -p /cache/src
   git -c safe.directory=/src -C /src archive HEAD | tar -x -C /cache/src
@@ -84,4 +91,6 @@ cp "$repo/scripts/build-engine-linux-docker.sh" "$out/.build-engine-linux-docker
 image=ubuntu:22.04
 [ "$backend" = "cuda" ] && image=nvidia/cuda:13.3.1-devel-ubuntu22.04
 [ "$backend" = "cuda12" ] && image=nvidia/cuda:12.9.1-devel-ubuntu22.04
-docker run --rm -e BUILD_JOBS ${BUILD_MEMORY:+--memory "$BUILD_MEMORY"} -v "$repo:/src:ro" -v "$(cd "$out" && pwd):/out" -v "$cache:/cache" "$image" bash /out/.build-engine-linux-docker.sh --inside "$backend"
+docker run --rm -e BUILD_JOBS ${BUILD_MEMORY:+--memory "$BUILD_MEMORY"} \
+  -e CMAKE_C_COMPILER_LAUNCHER -e CMAKE_CXX_COMPILER_LAUNCHER -e CMAKE_CUDA_COMPILER_LAUNCHER \
+  -v "$repo:/src:ro" -v "$(cd "$out" && pwd):/out" -v "$cache:/cache" "$image" bash /out/.build-engine-linux-docker.sh --inside "$backend"

@@ -15,6 +15,14 @@ case "$backend" in
   *) echo "[ERROR] backend $backend: metal or cpu"; exit 1 ;;
 esac
 build="$(mktemp -d)"
+if command -v ccache >/dev/null 2>&1; then
+  export CCACHE_DIR="${CCACHE_DIR:-$HOME/Library/Caches/transcribe.cpp/ccache}"
+  export CCACHE_BASEDIR="${CCACHE_BASEDIR:-$build}"
+  export CMAKE_CUDA_COMPILER_LAUNCHER="${CMAKE_CUDA_COMPILER_LAUNCHER-ccache}"
+  flags+=(-DGGML_CCACHE=OFF
+          "-DCMAKE_C_COMPILER_LAUNCHER=${CMAKE_C_COMPILER_LAUNCHER-ccache}"
+          "-DCMAKE_CXX_COMPILER_LAUNCHER=${CMAKE_CXX_COMPILER_LAUNCHER-ccache}")
+fi
 echo "[..] source $(git -C "$repo" rev-parse --short HEAD), $backend"
 git -C "$repo" archive HEAD | tar -x -C "$build"
 cmake -S "$build" -B "$build/out" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
