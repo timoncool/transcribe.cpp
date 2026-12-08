@@ -86,17 +86,23 @@ void print_usage(const char * argv0) {
                  "  --diarize             (moss/granite-plus) speaker attribution: segments carry\n"
                  "                        speaker ids; granite-plus requests its speaker task\n"
                  "  --no-diarize          disable speaker attribution (the library default)\n"
+                 "  --style S             (cohere_v2) transcript style: verbatim keeps fillers and\n"
+                 "                        repetitions (default), clean removes them\n"
                  "  --allow CODES         (language ID) comma-separated labels to choose from\n"
                  "  --top N               (language ID) print only the best N ranked\n"
                  "                        candidates (0 = all; default)\n"
+                 "  --diar-preset NAME    (diarizers) streaming operating point:\n"
+                 "                        sortformer: very_high_latency | high_latency |\n"
+                 "                        low_latency; nemotron3_diar: very_high_latency |\n"
+                 "                        low_latency | very_low_latency | ultra_low_latency\n"
                  "  --vad-threshold P     (VAD) speech probability threshold in [0, 1]\n"
                  "                        (default: the library's, 0.5)\n"
                  "  --turn-threshold P    (turn) end-of-turn probability threshold in [0, 1]\n"
                  "                        (default: the model's recommended cut-off)\n"
                  "  --raw-tokens          keep <|...|> control tokens in output text\n"
-                 "  --stream-chunk-ms N   (ASR) single-file: drive the streaming API by\n"
-                 "                        feeding N-ms PCM slices; requires model to\n"
-                 "                        advertise supports_streaming\n"
+                 "  --stream-chunk-ms N   (ASR, diarize) single-file: drive the streaming\n"
+                 "                        API by feeding N-ms PCM slices; requires model\n"
+                 "                        to advertise supports_streaming\n"
                  "  --stream-att-right R  (parakeet streaming) pick the right-context\n"
                  "                        setting from the model's training menu;\n"
                  "                        nemotron-speech-streaming-en-0.6b accepts\n"
@@ -431,6 +437,20 @@ bool parse_args(int argc, char ** argv, cli_args & out) {
         } else if (a == "--no-pnc") {
             out.canary_pnc     = false;
             out.canary_pnc_set = true;
+        } else if (a == "--style") {
+            const char * v = take_value(a.c_str());
+            if (!v) {
+                return false;
+            }
+            const std::string vs = v;
+            if (vs == "verbatim") {
+                out.transcript_style = TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM;
+            } else if (vs == "clean") {
+                out.transcript_style = TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN;
+            } else {
+                std::fprintf(stderr, "error: --style must be verbatim or clean\n");
+                return false;
+            }
         } else if (a == "--allow") {
             const char * v = take_value(a.c_str());
             if (!v) {
@@ -526,6 +546,12 @@ bool parse_args(int argc, char ** argv, cli_args & out) {
                 return false;
             }
             out.stream_buf_right_ms = std::atoi(v);
+        } else if (a == "--diar-preset") {
+            const char * v = take_value(a.c_str());
+            if (!v) {
+                return false;
+            }
+            out.diar_preset = v;
         } else if (a == "--stream-voxtral-delay") {
             const char * v = take_value(a.c_str());
             if (!v) {
